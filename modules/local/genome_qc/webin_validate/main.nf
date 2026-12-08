@@ -1,9 +1,16 @@
 process WEBIN_VALIDATE {
-    container 'quay.io/biocontainers/ena-webin-cli:9.0.3--hdfd78af_0'
+    // ENA rejects webin-cli below 10.0.0 outright, so this version is a floor, not a
+    // preference. Taken from depot as a prebuilt SIF rather than converted from quay
+    // locally: since 2026-12-08 Setonix writes an unaligned squashfs partition length
+    // into every SIF it assembles itself, and the kernel then refuses to mount it
+    // ("bad superblock"). depot's SIF is already 4096-aligned, so it is unaffected.
+    container "${ workflow.containerEngine == 'singularity' && !task.ext.singularity_pull_docker_container ?
+        'https://depot.galaxyproject.org/singularity/ena-webin-cli:10.0.0--hdfd78af_0' :
+        'biocontainers/ena-webin-cli:10.0.0--hdfd78af_0' }"
 
     tag "$meta.id"
     label 'process_low'
-    conda 'bioconda::ena-webin-cli=9.0.3'
+    conda 'bioconda::ena-webin-cli=10.0.0'
     secret 'WEBIN_USERNAME'
     secret 'WEBIN_PASSWORD'
 
@@ -53,7 +60,7 @@ process WEBIN_VALIDATE {
     # failures here, where a second attempt costs seconds rather than hours.
     #
     # The container ships busybox timeout, not GNU coreutils (verified against
-    # quay.io/biocontainers/ena-webin-cli:9.0.3): positional seconds only, no
+    # ena-webin-cli:10.0.0, BusyBox v1.36.1): positional seconds only, no
     # --signal/--kill-after long options, and a timeout exits 143 (128+SIGTERM)
     # rather than GNU's 124. Both codes are matched so the conda path, which
     # does supply GNU timeout, behaves identically.
@@ -130,12 +137,12 @@ process WEBIN_VALIDATE {
     blocking_errors=\$(grep -RhoE '(ERROR|INVALID):[^\\n]*' webin_output "\${log_file}" 2>/dev/null \\
         | sed 's/[\\t]/ /g' | sort -u | paste -sd '|' - | cut -c1-500)
 
-    printf 'sample\tstatus\treason\twebin_exit\tvalidation_attempt\terror_count\twarning_count\twebin_cli_version\tblocking_errors\n%s\t%s\t%s\t%s\t%s\t%s\t%s\t9.0.3\t%s\n' \\
+    printf 'sample\tstatus\treason\twebin_exit\tvalidation_attempt\terror_count\twarning_count\twebin_cli_version\tblocking_errors\n%s\t%s\t%s\t%s\t%s\t%s\t%s\t10.0.0\t%s\n' \\
         "\${prefix}" "\${webin_status}" "\${reason}" "\${webin_rc}" "${validation_attempt}" \\
         "\${error_count}" "\${warning_count}" "\${blocking_errors}" > "\${status_file}"
 
     printf '%s\n' '<tr><td>ENA Webin validation</td><td><samp>ena-webin-cli -context sequence -validate</samp></td><td>Validates the ENA flat file without submitting it for ${meta.id}.</td></tr>' > 21_webin_validate.tool_params_mqcrow.html
-    printf '"%s":\n    webin-cli: "9.0.3"\n' "${task.process}" > versions.yml
+    printf '"%s":\n    webin-cli: "10.0.0"\n' "${task.process}" > versions.yml
     exit 0
     """
 
